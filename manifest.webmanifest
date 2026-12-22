@@ -1,0 +1,17 @@
+{
+  "name": "EyeZen — Cinematic Eye Exercise & Relaxation",
+  "short_name": "EyeZen",
+  "description": "Distraction-free eye exercise & relaxation app with smooth tracking modes, 20-20-20 resets, and guided routines.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#05070A",
+  "theme_color": "#05070A",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
