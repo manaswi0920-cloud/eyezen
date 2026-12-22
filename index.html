@@ -98,9 +98,9 @@
        3. TOP BAR & GENTLE HINT
        ========================================================================== */
     .top-bar {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      justify-content: space-between;
       gap: 12px;
       width: 100%;
       max-width: 1280px;
@@ -113,6 +113,7 @@
       gap: 10px;
       padding: 8px 14px;
       border-radius: var(--radius-pill);
+      justify-self: start;
     }
 
     .brand-dot {
@@ -140,12 +141,15 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .top-actions {
       display: flex;
       align-items: center;
       gap: 8px;
+      justify-self: end;
     }
 
     .icon-btn {
@@ -826,15 +830,48 @@
       .ui-layer {
         padding: 12px;
       }
+      .top-bar {
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .brand {
+        padding: 6px 11px;
+        gap: 7px;
+      }
+      .brand-title {
+        font-size: 0.88rem;
+      }
       .top-hint {
         display: none;
+      }
+      .top-actions {
+        gap: 5px;
+      }
+      .icon-btn {
+        height: 36px;
+        min-width: 36px;
+        padding: 0;
       }
       .icon-btn .btn-text {
         display: none;
       }
+      .mode-bar {
+        width: fit-content;
+        max-width: 100%;
+      }
       .controls-bar {
-        gap: 10px;
+        gap: 8px;
         padding: 10px 12px;
+      }
+      .play-btn {
+        height: 38px;
+        padding: 0 16px;
+        font-size: 0.84rem;
+      }
+      #btnReset {
+        height: 36px;
+        min-width: 36px;
       }
       input[type="range"] {
         width: 72px;
@@ -913,7 +950,7 @@
           <span id="playLabel">Start</span>
         </button>
 
-        <button class="icon-btn" id="btnReset" title="Reset Exercise (R)" aria-label="Reset Exercise" style="height:38px;">
+        <button class="icon-btn" id="btnReset" title="Reset Exercise (R)" aria-label="Reset Exercise">
           <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
         </button>
 
