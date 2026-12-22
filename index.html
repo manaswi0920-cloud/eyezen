@@ -433,6 +433,27 @@
       transform: scale(1.2);
     }
 
+    input[type="range"]::-moz-range-track {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-pill);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: none;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      cursor: pointer;
+      transition: transform 150ms ease;
+    }
+
+    input[type="range"]::-moz-range-thumb:hover {
+      transform: scale(1.2);
+    }
+
     /* ==========================================================================
        6. SLIDE-OVER DRAWERS & MODALS
        ========================================================================== */
@@ -864,7 +885,7 @@
     <div class="routine-banner glass" id="routineBanner">
       <div class="routine-header">
         <strong id="routineStepName">Horizontal Tracking</strong>
-        <span id="routineStepMeta">Step 1 of 6 • 03:00 left</span>
+        <span id="routineStepMeta">Step 1 of 7 • 03:00 left</span>
       </div>
       <div class="progress-track">
         <div class="progress-fill" id="routineProgressFill"></div>
@@ -892,7 +913,7 @@
           <span id="playLabel">Start</span>
         </button>
 
-        <button class="icon-btn" id="btnReset" title="Reset Exercise (R)" style="height:38px;">
+        <button class="icon-btn" id="btnReset" title="Reset Exercise (R)" aria-label="Reset Exercise" style="height:38px;">
           <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
         </button>
 
@@ -1129,8 +1150,11 @@
 
         // Telemetry
         elapsedSec: 0,
+        stepElapsed: 0,
         cycles: 0,
+        stepCycles: 0,
         sessionLogged: false,
+        loggedSeconds: 0,
 
         // Animation internals
         phase: 0,
@@ -1276,18 +1300,45 @@
         renderStatsUI(stats);
       }
 
+      function getLocalDateKey(date = new Date()) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addLoggedSeconds(extraSeconds) {
+        const add = Math.floor(extraSeconds);
+        if (add <= 0) return;
+        const stats = loadStats();
+        stats.totalSeconds += add;
+        saveStats(stats);
+      }
+
       function recordSession(secondsAdded) {
         const stats = loadStats();
-        const today = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        const today = getLocalDateKey(now);
+        const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const yesterday = getLocalDateKey(yesterdayDate);
         stats.sessions += 1;
-        stats.totalSeconds += Math.max(10, Math.round(secondsAdded));
+        stats.totalSeconds += Math.max(0, Math.round(secondsAdded));
 
         if (stats.lastDate !== today) {
-          const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
           stats.streak = stats.lastDate === yesterday ? stats.streak + 1 : 1;
           stats.lastDate = today;
         }
         saveStats(stats);
+      }
+
+      function flushElapsedMinutes() {
+        if (state.mode === 'routine' || !state.sessionLogged) return;
+        const currentSec = Math.floor(state.elapsedSec);
+        const delta = currentSec - state.loggedSeconds;
+        if (delta > 0) {
+          addLoggedSeconds(delta);
+          state.loggedSeconds = currentSec;
+        }
       }
 
       function renderStatsUI(stats = loadStats()) {
@@ -1451,7 +1502,8 @@
       }
 
       function draw202020Reset(cx, cy) {
-        const remaining = Math.max(0, 20 - (state.elapsedSec % 20));
+        const timerSec = state.mode === 'routine' ? state.stepElapsed : state.elapsedSec;
+        const remaining = Math.max(0, 20 - (timerSec % 20));
         const breath = 0.5 + 0.5 * Math.sin(state.phase * 0.75); // Slow breathing ring
         const baseR = Math.min(state.width, state.height) * 0.16;
         const ringR = baseR * (0.78 + 0.34 * breath);
@@ -1511,13 +1563,16 @@
         // Update timers & phase if playing
         if (state.isPlaying) {
           state.elapsedSec += dt;
+          state.stepElapsed += dt;
           state.phase += dt * 1.55 * state.speed;
           timerDisplay.textContent = formatTime(state.elapsedSec);
 
           // Auto-log a standalone session once user completes 30 seconds
           if (state.mode !== 'routine' && !state.sessionLogged && state.elapsedSec >= 30) {
+            const initialSec = Math.round(state.elapsedSec);
             state.sessionLogged = true;
-            recordSession(30);
+            state.loggedSeconds = initialSec;
+            recordSession(initialSec);
           }
 
           // Guided Routine Progression
@@ -1533,6 +1588,10 @@
             if (newStep !== state.routineStepIndex) {
               state.routineStepIndex = newStep;
               state.activeSubMode = ROUTINE_SEQUENCE[newStep];
+              state.phase = 0;
+              state.stepElapsed = 0;
+              state.stepCycles = 0;
+              state.lastTurnSign = 0;
               state.trail = [];
               playChime('start');
             }
@@ -1547,9 +1606,7 @@
               recordSession(totalRoutineSec);
               showToast('Guided Routine complete! Your eyes thank you.');
               togglePlay(false);
-              state.routineElapsed = 0;
-              state.routineStepIndex = 0;
-              state.activeSubMode = ROUTINE_SEQUENCE[0];
+              resetExercise();
             }
           }
         }
@@ -1594,8 +1651,9 @@
           const dirX = cycleIdx % 2 === 0 ? 1 : -1;
           x = cx + ampX * 0.85 * w * dirX;
           y = cy + ampY * 0.85 * w;
-          if (state.isPlaying && cycleIdx > state.cycles) {
-            state.cycles = cycleIdx;
+          if (state.isPlaying && cycleIdx > state.stepCycles) {
+            state.stepCycles = cycleIdx;
+            state.cycles++;
             cycleDisplay.textContent = state.cycles;
             playChime('turn');
           }
@@ -1605,8 +1663,9 @@
           x = cx + Math.cos(angle) * r;
           y = cy + Math.sin(angle) * r;
           const completed = Math.floor(state.phase / (Math.PI * 2));
-          if (state.isPlaying && completed > state.cycles) {
-            state.cycles = completed;
+          if (state.isPlaying && completed > state.stepCycles) {
+            state.stepCycles = completed;
+            state.cycles++;
             cycleDisplay.textContent = state.cycles;
             playChime('turn');
           }
@@ -1615,8 +1674,9 @@
           x = cx + ampX * 0.88 * Math.sin(state.phase * 0.75);
           y = cy + ampY * 0.65 * Math.sin(state.phase * 1.5);
           const completed = Math.floor((state.phase * 0.75) / (Math.PI * 2));
-          if (state.isPlaying && completed > state.cycles) {
-            state.cycles = completed;
+          if (state.isPlaying && completed > state.stepCycles) {
+            state.stepCycles = completed;
+            state.cycles++;
             cycleDisplay.textContent = state.cycles;
             playChime('turn');
           }
@@ -1625,20 +1685,28 @@
           radius = 6 + wave * (state.dotSize * 2.4);
           label = wave > 0.5 ? 'Focus Near' : 'Focus Far';
           const completed = Math.floor((state.phase * 0.65) / (Math.PI * 2));
-          if (state.isPlaying && completed > state.cycles) {
-            state.cycles = completed;
+          if (state.isPlaying && completed > state.stepCycles) {
+            state.stepCycles = completed;
+            state.cycles++;
             cycleDisplay.textContent = state.cycles;
             playChime('blink');
           }
         } else if (ex === 'reset20') {
-          const completed = Math.floor(state.elapsedSec / 20);
-          if (state.isPlaying && completed > state.cycles) {
-            state.cycles = completed;
+          const timerSec = state.mode === 'routine' ? state.stepElapsed : state.elapsedSec;
+          const completed = Math.floor(timerSec / 20);
+          if (state.isPlaying && completed > state.stepCycles) {
+            state.stepCycles = completed;
+            state.cycles++;
             cycleDisplay.textContent = state.cycles;
-            playChime('complete');
-            if (!state.sessionLogged) {
-              state.sessionLogged = true;
-              recordSession(20);
+            if (state.mode !== 'routine') {
+              playChime('complete');
+              if (!state.sessionLogged) {
+                state.sessionLogged = true;
+                state.loggedSeconds = 20;
+                recordSession(20);
+              }
+            } else {
+              playChime('blink');
             }
           }
           draw202020Reset(cx, cy);
@@ -1660,6 +1728,7 @@
           playChime('start');
           wakeUI();
         } else {
+          flushElapsedMinutes();
           playIcon.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
           playLabel.textContent = 'Start';
           document.body.classList.remove('ui-hidden');
@@ -1668,16 +1737,22 @@
       }
 
       function resetExercise() {
+        flushElapsedMinutes();
         state.phase = 0;
         state.elapsedSec = 0;
+        state.stepElapsed = 0;
         state.cycles = 0;
+        state.stepCycles = 0;
         state.lastTurnSign = 0;
         state.sessionLogged = false;
+        state.loggedSeconds = 0;
         state.trail = [];
         state.routineElapsed = 0;
         state.routineStepIndex = 0;
         if (state.mode === 'routine') {
           state.activeSubMode = ROUTINE_SEQUENCE[0];
+          routineStepName.textContent = EXERCISE_NAMES[state.activeSubMode];
+          routineStepMeta.textContent = `Step 1 of ${ROUTINE_SEQUENCE.length} • ${formatTime(state.routineMinutes * 60)} left`;
           routineProgressFill.style.width = '0%';
         }
         timerDisplay.textContent = '00:00';
@@ -1685,6 +1760,7 @@
       }
 
       function setMode(newMode) {
+        flushElapsedMinutes();
         state.mode = newMode;
         state.activeSubMode = newMode === 'routine' ? ROUTINE_SEQUENCE[0] : newMode;
         resetExercise();
@@ -1696,11 +1772,6 @@
         rotControls.classList.toggle('visible', newMode === 'rotational');
         routineControls.classList.toggle('visible', newMode === 'routine');
         routineBanner.classList.toggle('visible', newMode === 'routine');
-
-        if (newMode === 'routine') {
-          routineStepName.textContent = EXERCISE_NAMES[state.activeSubMode];
-          routineStepMeta.textContent = `Step 1 of ${ROUTINE_SEQUENCE.length} • ${formatTime(state.routineMinutes * 60)} left`;
-        }
       }
 
       function applyAccent(color, glow) {
@@ -1737,7 +1808,6 @@
         routineControls.querySelectorAll('.mini-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         resetExercise();
-        routineStepMeta.textContent = `Step 1 of ${ROUTINE_SEQUENCE.length} • ${formatTime(state.routineMinutes * 60)} left`;
       });
 
       speedSlider.addEventListener('input', (e) => {
@@ -1834,6 +1904,7 @@
       document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeAllOverlays));
 
       document.getElementById('btnClearStats').addEventListener('click', () => {
+        state.loggedSeconds = Math.floor(state.elapsedSec);
         saveStats({ sessions: 0, totalSeconds: 0, streak: 0, lastDate: null });
         showToast('Saved progress cleared');
       });
@@ -1843,7 +1914,14 @@
          ---------------------------------------------------------------------- */
       const reminderSelect = document.getElementById('reminderInterval');
       const nextReminderDisplay = document.getElementById('nextReminderDisplay');
+      const btnReqNotif = document.getElementById('btnReqNotif');
       let nextReminderTimestamp = 0;
+
+      function syncNotifBtn() {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          btnReqNotif.textContent = 'Notifications Enabled ✓';
+        }
+      }
 
       function sendNotification(title, body) {
         if (!('Notification' in window)) {
@@ -1851,19 +1929,20 @@
           return;
         }
         if (Notification.permission === 'granted') {
-          new Notification(title, { body, silent: false });
+          new Notification(title, { body, icon: './favicon.svg', silent: false });
           playChime('blink');
         } else {
           showToast('Please enable notification permission first');
         }
       }
 
-      document.getElementById('btnReqNotif').addEventListener('click', async () => {
+      btnReqNotif.addEventListener('click', async () => {
         if (!('Notification' in window)) {
           showToast('Browser does not support notifications');
           return;
         }
         const perm = await Notification.requestPermission();
+        syncNotifBtn();
         if (perm === 'granted') {
           showToast('Notifications enabled!');
         } else {
@@ -1919,13 +1998,14 @@
         const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(hh), Number(mm) + 5);
         const dtEnd = `${endDate.getFullYear()}${pad(endDate.getMonth() + 1)}${pad(endDate.getDate())}T${pad(endDate.getHours())}${pad(endDate.getMinutes())}00`;
 
+        const dtStamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
         const icsContent = [
           'BEGIN:VCALENDAR',
           'VERSION:2.0',
           'PRODID:-//EyeZen//Eye Exercise Reminder//EN',
           'BEGIN:VEVENT',
           `UID:eyezen-${Date.now()}@eyezen.app`,
-          `DTSTAMP:${dateStr}T000000Z`,
+          `DTSTAMP:${dtStamp}`,
           `DTSTART:${dtStart}`,
           `DTEND:${dtEnd}`,
           'RRULE:FREQ=DAILY',
@@ -1955,11 +2035,11 @@
       /* ----------------------------------------------------------------------
          13. INITIALIZE APP
          ---------------------------------------------------------------------- */
+      window.addEventListener('pagehide', flushElapsedMinutes);
       syncSoundUI();
+      syncNotifBtn();
       renderStatsUI();
-      window.onload = function () {
-        requestAnimationFrame(animate);
-      };
+      requestAnimationFrame(animate);
     })();
   </script>
 </body>
