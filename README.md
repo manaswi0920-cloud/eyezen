@@ -1,5 +1,7 @@
 # EyeZen — Cinematic Eye Exercise & Relaxation
 
+**Live Website:** [https://manaswi0920-cloud.github.io/eyezen/](https://manaswi0920-cloud.github.io/eyezen/)
+
 A calm, distraction-free web application for smooth eye tracking exercises, 20-20-20 breaks, and guided relaxation routines.
 
 ## Features
