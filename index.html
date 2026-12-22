@@ -13,6 +13,7 @@
        1. DESIGN TOKENS & BASE STYLES
        ========================================================================== */
     :root {
+      color-scheme: dark;
       --bg-obsidian: #05070A;
       --surface-glass: rgba(13, 17, 23, 0.78);
       --surface-glass-hover: rgba(24, 31, 43, 0.88);
@@ -485,6 +486,7 @@
       width: 360px;
       max-width: calc(100vw - 32px);
       border-radius: var(--radius-lg);
+      background: rgba(13, 17, 23, 0.92);
       z-index: 40;
       padding: 22px;
       display: flex;
@@ -509,6 +511,7 @@
       max-height: calc(100vh - 48px);
       overflow-y: auto;
       border-radius: var(--radius-lg);
+      background: rgba(13, 17, 23, 0.92);
       z-index: 40;
       padding: 24px;
       display: flex;
@@ -1564,18 +1567,22 @@
         ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Countdown text
+        // Countdown text centered cleanly inside the breathing ring
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#F3F4F6';
-        ctx.font = '600 44px Inter, -apple-system, sans-serif';
+        const countFontSize = Math.round(Math.max(34, Math.min(48, baseR * 0.42)));
+        ctx.font = `600 ${countFontSize}px Inter, -apple-system, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${Math.ceil(remaining)}s`, cx, cy - 8);
+        ctx.fillText(`${Math.ceil(remaining)}s`, cx, cy);
 
-        ctx.fillStyle = 'rgba(156, 163, 175, 0.9)';
-        ctx.font = '400 15px Inter, -apple-system, sans-serif';
+        // Calm cue placed cleanly below the expanded ring so it never overlaps the stroke
+        const cueFontSize = state.width < 480 ? 13 : 15;
+        ctx.fillStyle = 'rgba(156, 163, 175, 0.92)';
+        ctx.font = `400 ${cueFontSize}px Inter, -apple-system, sans-serif`;
         const cue = breath > 0.55 ? 'Look 20 feet away • Softly blink' : 'Relax your shoulders • Breathe slow';
-        ctx.fillText(cue, cx, cy + 32);
+        const cueY = Math.min(state.height - 150, cy + baseR * 1.12 + 32);
+        ctx.fillText(cue, cx, cueY);
         ctx.restore();
       }
 
